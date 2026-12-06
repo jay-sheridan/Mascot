@@ -1,5 +1,6 @@
 package week11.st306580.finalproject.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -7,13 +8,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import week11.st306580.finalproject.data.local.ReminderPreferences
 import week11.st306580.finalproject.data.model.UserProfile
 import week11.st306580.finalproject.data.repository.AuthRepository
 import week11.st306580.finalproject.data.repository.UserRepository
+import week11.st306580.finalproject.worker.StudyReminderWorker
 
 data class ProfileUiState(
     val isLoading: Boolean = false,
     val profile: UserProfile? = null,
+    val reminderEnabled: Boolean = false,
+    val reminderHour: Int = 20,
+    val reminderMinute: Int = 0,
     val errorMessage: String? = null,
     val isSaved: Boolean = false
 )
@@ -41,6 +47,36 @@ class ProfileViewModel : ViewModel() {
                         errorMessage = null
                     )
                 }
+            }
+        }
+    }
+
+    fun loadReminderSettings(context: Context) {
+        viewModelScope.launch {
+            val prefs = ReminderPreferences(context)
+            prefs.reminderFlow.collect { settings ->
+                _uiState.update {
+                    it.copy(
+                        reminderEnabled = settings.enabled,
+                        reminderHour = settings.hour,
+                        reminderMinute = settings.minute
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateReminderSettings(context: Context, enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            val prefs = ReminderPreferences(context)
+            prefs.saveReminderSettings(enabled, hour, minute)
+            StudyReminderWorker.scheduleReminder(context, enabled, hour, minute)
+            _uiState.update {
+                it.copy(
+                    reminderEnabled = enabled,
+                    reminderHour = hour,
+                    reminderMinute = minute
+                )
             }
         }
     }

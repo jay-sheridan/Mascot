@@ -1,5 +1,11 @@
 package week11.st306580.finalproject.ui.profile
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,9 +16,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import week11.st306580.finalproject.viewmodel.ProfileViewModel
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -22,12 +32,32 @@ fun ProfileScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     var fullName by remember { mutableStateOf("") }
     var dailyGoalMinutes by remember { mutableStateOf("") }
     var preferredDifficulty by remember { mutableStateOf("Medium") }
     var selectedSubjects by remember { mutableStateOf(listOf<String>()) }
     var newSubject by remember { mutableStateOf("") }
+
+    var showTimePicker by remember { mutableStateOf(false) }
+    val timePickerState = rememberTimePickerState(
+        initialHour = uiState.reminderHour,
+        initialMinute = uiState.reminderMinute,
+        is24Hour = false
+    )
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            viewModel.updateReminderSettings(context, true, uiState.reminderHour, uiState.reminderMinute)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadReminderSettings(context)
+    }
 
     LaunchedEffect(uiState.profile) {
         uiState.profile?.let { profile ->
@@ -179,6 +209,77 @@ fun ProfileScreen(
                 }
             }
 
+            // Daily Study Reminder Section
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Daily Study Reminder",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Get notified at your chosen time every day",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = uiState.reminderEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        viewModel.updateReminderSettings(context, true, uiState.reminderHour, uiState.reminderMinute)
+                                    }
+                                } else {
+                                    viewModel.updateReminderSettings(context, false, uiState.reminderHour, uiState.reminderMinute)
+                                }
+                            }
+                        )
+                    }
+
+                    if (uiState.reminderEnabled) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showTimePicker = true }
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Reminder Time",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            val formattedTime = String.format(
+                                Locale.getDefault(),
+                                "%02d:%02d",
+                                uiState.reminderHour,
+                                uiState.reminderMinute
+                            )
+                            OutlinedButton(onClick = { showTimePicker = true }) {
+                                Text(formattedTime)
+                            }
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
             Button(
@@ -217,6 +318,30 @@ fun ProfileScreen(
             ) {
                 Text("Logout")
             }
+        }
+
+        if (showTimePicker) {
+            AlertDialog(
+                onDismissRequest = { showTimePicker = false },
+                title = { Text("Select Reminder Time") },
+                text = { TimePicker(state = timePickerState) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showTimePicker = false
+                            viewModel.updateReminderSettings(
+                                context,
+                                uiState.reminderEnabled,
+                                timePickerState.hour,
+                                timePickerState.minute
+                            )
+                        }
+                    ) { Text("OK") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTimePicker = false }) { Text("Cancel") }
+                }
+            )
         }
     }
 }
