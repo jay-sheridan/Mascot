@@ -9,6 +9,7 @@ import com.google.firebase.ai.type.generationConfig
 import org.json.JSONObject
 import week11.st306580.finalproject.data.model.ChatMessage
 import week11.st306580.finalproject.data.model.QuizQuestion
+import week11.st306580.finalproject.data.model.WeakTopic
 
 class AIRepository {
 
@@ -47,6 +48,30 @@ class AIRepository {
             val prompt = "Please break down the topic '$topic' into 4-6 smaller subtopics with a suggested study order."
             val response = model.generateContent(prompt)
             val replyText = response.text ?: "No response generated."
+            Result.success(replyText)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getStudySuggestions(
+        weakTopics: List<WeakTopic>,
+        recentActivitySummary: String
+    ): Result<String> {
+        return try {
+            val topicsStr = if (weakTopics.isNotEmpty()) {
+                weakTopics.joinToString(", ") { "${it.topic} (avg score: ${it.averageScore.toInt()}%)" }
+            } else {
+                "None"
+            }
+
+            val prompt = """
+                Based on the student's weak topics: [$topicsStr] and recent activity summary: "$recentActivitySummary", 
+                please provide 3 short, specific, actionable study suggestions to help them improve. Keep it encouraging and concise.
+            """.trimIndent()
+
+            val response = model.generateContent(prompt)
+            val replyText = response.text ?: "No suggestions generated."
             Result.success(replyText)
         } catch (e: Exception) {
             Result.failure(e)

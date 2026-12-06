@@ -97,7 +97,11 @@ fun MainScreen(
                 )
             }
             composable(BottomNavItem.Progress.route) {
-                ProgressScreen()
+                ProgressScreen(
+                    onNavigateToQuiz = { subject, topic ->
+                        navController.navigate("quiz?subject=$subject&topic=$topic")
+                    }
+                )
             }
             composable("profile") {
                 ProfileScreen(
