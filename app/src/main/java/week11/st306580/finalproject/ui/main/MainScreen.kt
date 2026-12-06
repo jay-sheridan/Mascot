@@ -17,6 +17,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import week11.st306580.finalproject.ui.ai.AiAssistantScreen
 import week11.st306580.finalproject.ui.home.HomeScreen
 import week11.st306580.finalproject.ui.planner.PlannerScreen
@@ -103,8 +104,20 @@ fun MainScreen(
                     onLogout = onLogout
                 )
             }
-            composable("quiz") {
-                QuizScreen()
+            composable(
+                route = "quiz?subject={subject}&topic={topic}",
+                arguments = listOf(
+                    navArgument("subject") { nullable = true; defaultValue = null },
+                    navArgument("topic") { nullable = true; defaultValue = null }
+                )
+            ) { backStackEntry ->
+                val subject = backStackEntry.arguments?.getString("subject")
+                val topic = backStackEntry.arguments?.getString("topic")
+                QuizScreen(
+                    initialSubject = subject,
+                    initialTopic = topic,
+                    onBackToHome = { navController.popBackStack() }
+                )
             }
         }
     }

@@ -3,8 +3,12 @@ package week11.st306580.finalproject.data.repository
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import org.json.JSONObject
 import week11.st306580.finalproject.data.model.ChatMessage
+import week11.st306580.finalproject.data.model.QuizQuestion
 
 class AIRepository {
 
@@ -47,5 +51,86 @@ class AIRepository {
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    suspend fun generateQuiz(
+        subject: String,
+        topic: String,
+        difficulty: String,
+        count: Int
+    ): Result<List<QuizQuestion>> {
+        return try {
+            val jsonSchema = Schema.obj(
+                mapOf(
+                    "questions" to Schema.array(
+                        Schema.obj(
+                            mapOf(
+                                "question" to Schema.string(),
+                                "options" to Schema.array(Schema.string()),
+                                "correctIndex" to Schema.integer(),
+                                "explanation" to Schema.string()
+                            )
+                        )
+                    )
+                )
+            )
+
+            val quizModel = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+                modelName = MODEL_NAME,
+                generationConfig = generationConfig {
+                    responseMimeType = "application/json"
+                    responseSchema = jsonSchema
+                },
+                systemInstruction = content {
+                    text(SYSTEM_INSTRUCTION)
+                }
+            )
+
+            val prompt = "Generate $count multiple-choice quiz questions about subject '$subject', topic '$topic' at '$difficulty' difficulty level. Each question must have exactly 4 options, a 0-based correctIndex, and a short explanation."
+            val response = quizModel.generateContent(prompt)
+            val jsonText = response.text ?: throw Exception("No response generated.")
+
+            val questions = parseQuizJson(jsonText)
+            if (questions.isEmpty()) {
+                return Result.failure(Exception("Invalid or incomplete quiz JSON response."))
+            }
+
+            Result.success(questions)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun parseQuizJson(jsonText: String): List<QuizQuestion> {
+        val list = mutableListOf<QuizQuestion>()
+        try {
+            val rootObj = JSONObject(jsonText)
+            val jsonArray = rootObj.getJSONArray("questions")
+            for (i in 0 until jsonArray.length()) {
+                val item = jsonArray.getJSONObject(i)
+                val question = item.getString("question")
+                val optionsArr = item.getJSONArray("options")
+                val options = mutableListOf<String>()
+                for (j in 0 until optionsArr.length()) {
+                    options.add(optionsArr.getString(j))
+                }
+                val correctIndex = item.getInt("correctIndex")
+                val explanation = item.optString("explanation", "")
+
+                if (question.isNotBlank() && options.size == 4 && correctIndex in 0..3) {
+                    list.add(
+                        QuizQuestion(
+                            question = question,
+                            options = options,
+                            correctIndex = correctIndex,
+                            explanation = explanation
+                        )
+                    )
+                }
+            }
+        } catch (e: Exception) {
+            // Invalid JSON or schema mismatch
+        }
+        return list
     }
 }
