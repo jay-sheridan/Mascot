@@ -14,7 +14,7 @@ import week11.st306580.finalproject.data.model.WeakTopic
 class AIRepository {
 
     companion object {
-        private const val MODEL_NAME = "gemini-2.5-flash"
+        private const val MODEL_NAME = "gemini-3.5-flash"
         private const val SYSTEM_INSTRUCTION = "You are MASCOT, a friendly study coach. Only help with studying, learning and education topics. Explain in clear, simple language with short examples. If asked something unrelated, politely redirect to studying."
     }
 
