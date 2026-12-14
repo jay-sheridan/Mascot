@@ -181,16 +181,18 @@ class PlannerViewModel : ViewModel() {
 
     fun toggleComplete(plan: StudyPlan) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             val result = if (plan.status != "completed") {
                 studyRepository.markCompleted(plan)
             } else {
-                studyRepository.updatePlan(plan.copy(status = "pending"))
+                studyRepository.markPending(plan)
             }
+
             result.onSuccess {
-                _uiState.update { it.copy(isLoading = false) }
+                // Firestore listener will refresh the Planner automatically.
             }.onFailure { error ->
-                _uiState.update { it.copy(isLoading = false, errorMessage = error.message ?: "Failed to update plan status.") }
+                _uiState.update {
+                    it.copy(errorMessage = error.message ?: "Failed to update plan.")
+                }
             }
         }
     }

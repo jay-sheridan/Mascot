@@ -113,20 +113,39 @@ class StudyRepository {
         }
     }
 
+
     suspend fun deletePlan(planId: String): Result<Unit> {
         return try {
             val uid = getUserId()
-            firestore.collection("users")
+
+            if (planId.isBlank()) {
+                throw Exception("Plan ID cannot be blank")
+            }
+
+            val batch = firestore.batch()
+
+            val planRef = firestore.collection("users")
                 .document(uid)
                 .collection("studyPlans")
                 .document(planId)
-                .delete()
-                .await()
+
+            val sessionRef = firestore.collection("users")
+                .document(uid)
+                .collection("studySessions")
+                .document(planId)
+
+            // Delete both the study plan and its associated study session
+            batch.delete(planRef)
+            batch.delete(sessionRef)
+
+            batch.commit().await()
+
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
 
     suspend fun markCompleted(plan: StudyPlan): Result<Unit> {
         return try {
@@ -139,12 +158,13 @@ class StudyRepository {
                 .document(uid)
                 .collection("studyPlans")
                 .document(plan.id)
-            batch.update(planRef, "status", "completed")
 
             val sessionRef = firestore.collection("users")
                 .document(uid)
                 .collection("studySessions")
-                .document()
+                .document(plan.id)
+
+            batch.update(planRef, "status", "completed")
 
             val sessionMap = hashMapOf(
                 "subject" to plan.subject,
@@ -152,6 +172,7 @@ class StudyRepository {
                 "durationMinutes" to plan.durationMinutes,
                 "completedAt" to Timestamp.now()
             )
+
             batch.set(sessionRef, sessionMap)
 
             batch.commit().await()
@@ -160,6 +181,35 @@ class StudyRepository {
             Result.failure(e)
         }
     }
+
+
+    suspend fun markPending(plan: StudyPlan): Result<Unit> {
+        return try {
+            val uid = getUserId()
+            if (plan.id.isBlank()) throw Exception("Plan ID cannot be blank")
+
+            val batch = firestore.batch()
+
+            val planRef = firestore.collection("users")
+                .document(uid)
+                .collection("studyPlans")
+                .document(plan.id)
+
+            val sessionRef = firestore.collection("users")
+                .document(uid)
+                .collection("studySessions")
+                .document(plan.id)
+
+            batch.update(planRef, "status", "pending")
+            batch.delete(sessionRef)
+
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
 
     fun getSessions(sinceDate: Date): Flow<List<StudySession>> = callbackFlow {
         val uid = try {
